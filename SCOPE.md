@@ -1,4 +1,4 @@
-# tf-mod-aws-security-hub — SCOPE
+# terraform-aws-security-hub — SCOPE
 
 Composite module for AWS Security Hub: account enablement, security-standards subscriptions
 (CIS AWS Foundations, AWS Foundational Security Best Practices, PCI DSS), third-party product
@@ -24,7 +24,7 @@ The module manages **all** of the following (allow-list):
 Referenced by ARN, never created here:
 
 - Finding sources (GuardDuty, Config, Inspector, Macie) — auto-integrate once enabled in the
-  account; GuardDuty detector from `tf-mod-aws-guardduty`, Config recorder from `tf-mod-aws-config`
+  account; GuardDuty detector from `terraform-aws-guardduty`, Config recorder from `terraform-aws-config`
 - SNS topics / EventBridge buses for finding routing — by `arn` (downstream of Security Hub)
 - Member AWS accounts (org-wide) — referenced by account id (managed via delegated admin)
 
@@ -32,8 +32,8 @@ Referenced by ARN, never created here:
 
 | Input | Type | Source module |
 |---|---|---|
-| (implicit) GuardDuty detector enabled | — | `tf-mod-aws-guardduty` |
-| (implicit) Config recorder enabled | — | `tf-mod-aws-config` |
+| (implicit) GuardDuty detector enabled | — | `terraform-aws-guardduty` |
+| (implicit) Config recorder enabled | — | `terraform-aws-config` |
 | `product_subscriptions[*].product_arn` | `string` (product ARN) | AWS/partner product catalog |
 
 > Security Hub **ingests** findings from sibling security services rather than taking direct
@@ -74,7 +74,7 @@ managed here is taggable (see the tagging gotcha below).
   **delegated administrator** (`securityhub:EnableOrganizationAdminAccount` from the management
   account).
 - **Underlying recorders:** Config-backed controls require AWS Config resource recording to be
-  enabled (wire `tf-mod-aws-config`); without it, those controls report `NO_DATA`. Security Hub
+  enabled (wire `terraform-aws-config`); without it, those controls report `NO_DATA`. Security Hub
   generates *service-linked* AWS Config rules for its controls, and those rules do **not** count
   against the AWS Config managed-rule quota.
 - **Quotas:** soft limits on custom insights and enabled standards per account.
@@ -112,7 +112,7 @@ managed here is taggable (see the tagging gotcha below).
   `tags` argument on `aws_securityhub_account`, `_standards_subscription`,
   `_product_subscription`, `_finding_aggregator`, or `_insight`. (Only the separate, unified
   `aws_securityhub_account_v2` supports tags, and that is out of scope here.) `var.tags` is
-  retained purely for interface consistency with the rest of the `tf-mod-aws-*` library and is
+  retained purely for interface consistency with the rest of the `terraform-aws-*` library and is
   **not applied to any resource**. The `tags_all` output is a plain echo of `var.tags`; it
   does **not** reflect a merged tag set and does **not** include provider `default_tags`,
   because there is no taggable resource to merge onto. Tag Security Hub-adjacent resources
@@ -134,7 +134,7 @@ managed here is taggable (see the tagging gotcha below).
 - One composite owns account enablement plus standards, products, the aggregator, and insights
   so a single call produces a complete security-posture baseline.
 - Security Hub **ingests** from GuardDuty/Config/Inspector/Macie rather than configuring them;
-  those are sibling modules (`tf-mod-aws-guardduty`, `tf-mod-aws-config`) and are deliberately
+  those are sibling modules (`terraform-aws-guardduty`, `terraform-aws-config`) and are deliberately
   out of scope here — Security Hub is the aggregation plane.
 - Standards, products, the aggregator, and insights are all **optional** (`map(object(...))`
   defaulting `{}` / nullable) and rendered via `for_each` / `dynamic` blocks. The secure

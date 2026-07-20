@@ -18,7 +18,7 @@
 - 🌎 **Cross-Region single pane.** An optional finding aggregator, created in the **home Region**, pulls findings from linked Regions into one view (`ALL_REGIONS` / `ALL_REGIONS_EXCEPT_SPECIFIED` / `SPECIFIED_REGIONS`).
 - 🧮 **Collections as data.** `standards`, `product_subscriptions`, and `insights` are `map(object(...))` collections rendered with `for_each` — keyed by stable caller strings; `finding_aggregator` is an optional single object rendered via a guarded `for_each`.
 - 🔎 **Rich insights schema.** Custom insights expose a curated, deeply-typed subset of the provider's ~93 finding-filter fields (string / number / date / map / IP / keyword categories), rendered as `dynamic` blocks.
-- 🧲 **Aggregation plane, not a sensor.** Security Hub **ingests** findings from sibling services — GuardDuty, AWS Config, Inspector, Macie — once they are enabled in the account; this module deliberately does **not** configure those (see `tf-mod-aws-guardduty`, `tf-mod-aws-config`).
+- 🧲 **Aggregation plane, not a sensor.** Security Hub **ingests** findings from sibling services — GuardDuty, AWS Config, Inspector, Macie — once they are enabled in the account; this module deliberately does **not** configure those (see `terraform-aws-guardduty`, `terraform-aws-config`).
 - 🏷️ **No taggable resource here.** No Security Hub CSPM resource in the `hashicorp/aws` provider accepts `tags`; `var.tags` is retained for **interface consistency** only and is echoed by `tags_all` — it is **not** applied to any resource (see Architecture Notes).
 
 > 💡 **Why it matters:** Security Hub is the account's compliance-and-posture aggregation plane — it scores resources against FSBP, CIS, PCI DSS, and NIST controls and consolidates findings from every other security service into one prioritized view. For an FI under regulatory oversight handling PII, a hub that is enabled, running the AWS-recommended standards, staying current with new controls, and aggregating cross-Region is the difference between a single auditable posture and a fragmented per-Region blind spot. One consistent module keeps that posture identical across every account and Region.
@@ -39,15 +39,15 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-security-hub` is a **security aggregator** — it sits *downstream* of the detection/compliance sensors (it ingests their findings) and *upstream* of finding-driven response. It consumes nothing structurally; siblings feed it findings once they are enabled in the account.
+`terraform-aws-security-hub` is a **security aggregator** — it sits *downstream* of the detection/compliance sensors (it ingests their findings) and *upstream* of finding-driven response. It consumes nothing structurally; siblings feed it findings once they are enabled in the account.
 
 ```mermaid
 flowchart LR
- gd["tf-mod-aws-guardduty<br/>threat findings"]
- cfg["tf-mod-aws-config<br/>config-backed controls"]
+ gd["terraform-aws-guardduty<br/>threat findings"]
+ cfg["terraform-aws-config<br/>config-backed controls"]
  insp["Inspector / Macie<br/>(account opt-in)"]
- hub["tf-mod-aws-security-hub"]
- eb["tf-mod-aws-eventbridge<br/>finding-driven response"]
+ hub["terraform-aws-security-hub"]
+ eb["terraform-aws-eventbridge<br/>finding-driven response"]
  sns["SNS / ticketing<br/>(by arn)"]
 
  gd -.->|"findings"| hub
@@ -65,7 +65,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-security-hub"]
+ subgraph mod["terraform-aws-security-hub"]
  acct["aws_securityhub_account.this<br/>(keystone)<br/>enable + default standards + auto-enable controls"]
  std["aws_securityhub_standards_subscription.this<br/>for_each standards (additional)"]
  prod["aws_securityhub_product_subscription.this<br/>for_each product_subscriptions"]
@@ -132,7 +132,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 
 - **Service-linked role.** Enabling Security Hub auto-creates the Security Hub CSPM service-linked role (classic CSPM: `AWSServiceRoleForSecurityHub`; the newer unified Security Hub uses `AWSServiceRoleForSecurityHubV2`) via `iam:CreateServiceLinkedRole`. No customer role is passed. See [Using service-linked roles for Security Hub](https://docs.aws.amazon.com/securityhub/latest/userguide/using-service-linked-roles.html).
 - **Per-account, per-Region enablement.** Security Hub is enabled in each account and Region independently. `aws_securityhub_account` is a **singleton** — instantiate this module **once per account+Region**. Standards, products, aggregator, and insights all require the account to exist first (the module orders this automatically).
-- **AWS Config is a control prerequisite.** Many Security Hub controls evaluate AWS Config-recorded resource configurations. Config **resource recording must be enabled** for those controls to return data; without it they report `NO_DATA`. Wire `tf-mod-aws-config`. Security Hub generates *service-linked* Config rules for its controls, and those rules **do not** count against the AWS Config managed-rule quota. See [Prerequisites for enabling Security Hub standards](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-setup-prereqs.html).
+- **AWS Config is a control prerequisite.** Many Security Hub controls evaluate AWS Config-recorded resource configurations. Config **resource recording must be enabled** for those controls to return data; without it they report `NO_DATA`. Wire `terraform-aws-config`. Security Hub generates *service-linked* Config rules for its controls, and those rules **do not** count against the AWS Config managed-rule quota. See [Prerequisites for enabling Security Hub standards](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-setup-prereqs.html).
 - **Standards are subscribed by full ARN.** Standard ARNs are **Region-specific for some standards and partition-global for others** (e.g. FSBP / CIS v3.x / PCI v4 / NIST embed a Region; CIS v1.2.0 is a Region-less `ruleset`), so the caller passes the complete ARN — the module does **not** compose it from a slug. Common ARNs are documented in the `standards` variable heredoc.
 - **Product subscriptions use catalog ARNs.** `product_arn` comes from the Security Hub product catalog (`aws securityhub describe-products`) and is Region-specific. AWS-native sources (GuardDuty, Inspector, Macie, Config, IAM Access Analyzer) auto-integrate once enabled and usually need **no** explicit subscription — use `product_subscriptions` mainly for partner products.
 - **Cross-Region aggregator** is created in the designated **home Region**; linked Regions feed findings into it. Exactly one aggregator is supported per account.
@@ -144,7 +144,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-security-hub/
+terraform-aws-security-hub/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # enable_default_standards → auto_enable_controls → control_finding_generator → standards → product_subscriptions → finding_aggregator → insights → tags → timeouts
 ├── main.tf # account (this) → standards / products / aggregator / insights
@@ -161,7 +161,7 @@ Smallest secure call — hub on, FSBP + CIS auto-subscribed, new controls auto-e
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   # Secure defaults already on:
   # enable_default_standards = true (FSBP + CIS)
@@ -183,8 +183,8 @@ Security Hub **ingests** from sibling services rather than taking structural inp
 
 | Input | Type | Source |
 |---|---|---|
-| *(implicit)* GuardDuty detector enabled | — | `tf-mod-aws-guardduty` (findings auto-feed once enabled) |
-| *(implicit)* AWS Config recorder enabled | — | `tf-mod-aws-config` (config-backed controls) |
+| *(implicit)* GuardDuty detector enabled | — | `terraform-aws-guardduty` (findings auto-feed once enabled) |
+| *(implicit)* AWS Config recorder enabled | — | `terraform-aws-config` (config-backed controls) |
 | `product_subscriptions[*].product_arn` | `string` (catalog product ARN) | AWS / partner product catalog |
 | `standards[*].standards_arn` | `string` (full standard ARN) | AWS standards catalog |
 
@@ -209,7 +209,7 @@ Security Hub **ingests** from sibling services rather than taking structural inp
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   # enable_default_standards = true, auto_enable_controls = true,
   # control_finding_generator = "SECURITY_CONTROL" — all defaults.
@@ -222,7 +222,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   tags = {
     Environment = "prod"
@@ -240,7 +240,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   # FSBP + CIS still auto-subscribed via enable_default_standards (default true).
   standards = {
@@ -258,7 +258,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   standards = {
     "nist-800-53-rev5" = { standards_arn = "arn:aws:securityhub:us-east-1::standards/nist-800-53/v/5.0.0" }
@@ -274,7 +274,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   product_subscriptions = {
     "partner-xyz" = {
@@ -291,7 +291,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   finding_aggregator = {
     linking_mode = "ALL_REGIONS" # includes new Regions you opt into later
@@ -306,7 +306,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   finding_aggregator = {
     linking_mode      = "SPECIFIED_REGIONS"
@@ -322,7 +322,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   insights = {
     "active-critical-by-account" = {
@@ -342,7 +342,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   insights = {
     "failed-controls-by-resource" = {
@@ -362,7 +362,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   insights = {
     "recent-high-prod-findings" = {
@@ -384,7 +384,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   standards = {
     "pci-dss-v4" = { standards_arn = "arn:aws:securityhub:us-east-1::standards/pci-dss/v/4.0.1" }
@@ -399,7 +399,7 @@ module "security_hub" {
 
 ```hcl
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   # Exception: standards are governed by a delegated-admin account, so don't auto-subscribe here.
   enable_default_standards = false # FSBP + CIS NOT auto-subscribed (discouraged standalone)
@@ -421,13 +421,13 @@ provider "aws" {
 }
 
 module "security_hub_use1" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   finding_aggregator = { linking_mode = "ALL_REGIONS" } # aggregator lives in the home Region
 }
 
 module "security_hub_usw2" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
   providers = { aws = aws.west }
   # No aggregator in linked Regions — they feed the home-Region aggregator above.
 }
@@ -440,17 +440,17 @@ module "security_hub_usw2" {
 ```hcl
 # Threat-detection sensor (findings auto-feed Security Hub once enabled)
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 }
 
 # Config recorder — backs the config-dependent Security Hub controls
 module "config" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-config?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-config?ref=v1.0.0"
 }
 
 # This module — hub on, FSBP + CIS + PCI, cross-Region aggregation, triage insight
 module "security_hub" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-security-hub?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-security-hub?ref=v1.0.0"
 
   standards = {
     "pci-dss-v4" = { standards_arn = "arn:aws:securityhub:us-east-1::standards/pci-dss/v/4.0.1" }
@@ -601,7 +601,7 @@ tags_all = {} # echo of var.tags — NOT applied to any resource
 | `InvalidInputException` / conflict subscribing FSBP or CIS via `standards` | Those standards are already auto-subscribed by `enable_default_standards` | Remove FSBP/CIS from `standards`, or set `enable_default_standards = false` and manage all standards explicitly |
 | `InvalidAccessException` enabling standards or controls | Security Hub not enabled yet, or this is a member account changing admin-only settings | Let the module order `account → standards`; change `auto_enable_controls` / `control_finding_generator` from the administrator account |
 | Standard subscription `standards_arn` rejected | Wrong ARN form (Region-specific vs partition-global), or wrong Region | Use the exact ARN for the standard/version; substitute your Region where the format embeds one |
-| Controls report `NO_DATA` / `Not available` | AWS Config resource recording isn't enabled | Enable Config (`tf-mod-aws-config`); config-backed controls need recorded resource state |
+| Controls report `NO_DATA` / `Not available` | AWS Config resource recording isn't enabled | Enable Config (`terraform-aws-config`); config-backed controls need recorded resource state |
 | `finding_aggregator` plan error — `specified_regions` required | `linking_mode` is `SPECIFIED_REGIONS` / `ALL_REGIONS_EXCEPT_SPECIFIED` with empty regions | Provide a non-empty `specified_regions`; use `ALL_REGIONS` to omit it |
 | Second finding aggregator fails | Only **one** aggregator per account | Create the aggregator in the home Region only; linked Regions feed it |
 | `AccessDeniedException` enabling the hub | Terraform identity lacks `securityhub:EnableSecurityHub` or `iam:CreateServiceLinkedRole` | Grant the enablement actions and SLR creation for `securityhub.amazonaws.com` |
@@ -620,7 +620,7 @@ tags_all = {} # echo of var.tags — NOT applied to any resource
 - [Security Hub quotas](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-quotas.html)
 - [Managing administrator and member accounts (delegated administrator)](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-accounts.html)
 - Terraform: [`aws_securityhub_account`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/securityhub_account) · [`aws_securityhub_standards_subscription`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/securityhub_standards_subscription) · [`aws_securityhub_product_subscription`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/securityhub_product_subscription) · [`aws_securityhub_finding_aggregator`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/securityhub_finding_aggregator) · [`aws_securityhub_insight`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/securityhub_insight)
-- Sibling modules: `tf-mod-aws-guardduty`, `tf-mod-aws-config`, `tf-mod-aws-eventbridge`, `tf-mod-aws-s3-bucket`, `tf-mod-aws-kms`
+- Sibling modules: `terraform-aws-guardduty`, `terraform-aws-config`, `terraform-aws-eventbridge`, `terraform-aws-s3-bucket`, `terraform-aws-kms`
 - Module internals: `SCOPE.md`
 
 ---
